@@ -65,23 +65,24 @@ func SaveState(name, value string) error {
 
 // Notice emits a GitHub Actions workflow notice annotation.
 func Notice(msg string) {
-	fmt.Fprintf(os.Stdout, "::notice::%s\n", msg)
+	_, _ = fmt.Fprintf(os.Stdout, "::notice::%s\n", msg)
 }
 
 // Warning emits a GitHub Actions workflow warning annotation.
 func Warning(msg string) {
-	fmt.Fprintf(os.Stdout, "::warning::%s\n", msg)
+	_, _ = fmt.Fprintf(os.Stdout, "::warning::%s\n", msg)
 }
 
 func appendFileCommand(filePath, name, value string) error {
 	if filePath == "" {
 		return nil
 	}
+	// #nosec G304 -- filePath is strictly provided by GitHub Actions runner env (GITHUB_OUTPUT/GITHUB_STATE)
 	f, err := os.OpenFile(filePath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return fmt.Errorf("open github file command %s: %w", filePath, err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	if !strings.ContainsAny(value, "\r\n") {
 		_, err = fmt.Fprintf(f, "%s=%s\n", name, value)

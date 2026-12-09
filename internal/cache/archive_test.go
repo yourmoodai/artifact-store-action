@@ -15,13 +15,13 @@ func TestPackUnpackRoundTripAndExclusions(t *testing.T) {
 			src := t.TempDir()
 			dst := t.TempDir()
 
-			if err := os.MkdirAll(filepath.Join(src, ".cache", "models"), 0o755); err != nil {
+			if err := os.MkdirAll(filepath.Join(src, ".cache", "models"), 0o750); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(src, ".cache", "models", "weights.bin"), []byte("hello-weights"), 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(src, ".cache", "models", "weights.bin"), []byte("hello-weights"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(src, ".cache", "models", "skip.tmp"), []byte("ignore-me"), 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(src, ".cache", "models", "skip.tmp"), []byte("ignore-me"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 
