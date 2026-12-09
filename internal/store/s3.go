@@ -10,7 +10,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
-	"github.com/aws/aws-sdk-go-v2/feature/s3/manager"
+	"github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/smithy-go"
 )
@@ -18,19 +18,19 @@ import (
 type S3Backend struct {
 	bucket   string
 	client   *s3.Client
-	uploader *manager.Uploader
+	transfer *transfermanager.Client
 }
 
 func NewS3Backend(cfg aws.Config, bucket string, optFns ...func(*s3.Options)) *S3Backend {
 	client := s3.NewFromConfig(cfg, optFns...)
-	uploader := manager.NewUploader(client, func(u *manager.Uploader) {
-		u.PartSize = 16 * 1024 * 1024 // 16 MiB multipart chunks
-		u.Concurrency = 4
+	tm := transfermanager.New(client, func(o *transfermanager.Options) {
+		o.PartSizeBytes = 16 * 1024 * 1024 // 16 MiB multipart chunks
+		o.Concurrency = 4
 	})
 	return &S3Backend{
 		bucket:   bucket,
 		client:   client,
-		uploader: uploader,
+		transfer: tm,
 	}
 }
 
@@ -90,7 +90,7 @@ func (b *S3Backend) FindLatestByPrefix(ctx context.Context, prefix string) (stri
 }
 
 func (b *S3Backend) PutIfAbsent(ctx context.Context, key string, body io.Reader) (bool, error) {
-	_, err := b.uploader.Upload(ctx, &s3.PutObjectInput{
+	_, err := b.transfer.UploadObject(ctx, &transfermanager.UploadObjectInput{
 		Bucket:      aws.String(b.bucket),
 		Key:         aws.String(key),
 		Body:        body,

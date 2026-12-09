@@ -261,8 +261,8 @@ func Unpack(ctx context.Context, baseDir string, compression string, r io.Reader
 			if err := os.MkdirAll(targetPath, fs.FileMode(hdr.Mode).Perm()|0o700); err != nil {
 				return count, err
 			}
-		case tar.TypeReg, tar.TypeRegA:
-			if err := os.MkdirAll(filepath.Dir(targetPath), 0o755); err != nil {
+		case tar.TypeReg:
+			if err := os.MkdirAll(filepath.Dir(targetPath), 0o750); err != nil {
 				return count, err
 			}
 			if err := extractFile(targetPath, fs.FileMode(hdr.Mode).Perm(), tr); err != nil {
@@ -270,7 +270,7 @@ func Unpack(ctx context.Context, baseDir string, compression string, r io.Reader
 			}
 			_ = os.Chtimes(targetPath, hdr.AccessTime, hdr.ModTime)
 		case tar.TypeSymlink:
-			if err := os.MkdirAll(filepath.Dir(targetPath), 0o755); err != nil {
+			if err := os.MkdirAll(filepath.Dir(targetPath), 0o750); err != nil {
 				return count, err
 			}
 			_ = os.Remove(targetPath)
@@ -333,19 +333,21 @@ func isWithin(root, target string) bool {
 }
 
 func copyFileToTar(path string, w io.Writer) error {
+	// #nosec G304 -- path is resolved by ResolvePaths and constrained by toArchiveName
 	f, err := os.Open(path)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	_, err = io.Copy(w, f)
 	return err
 }
 
 func extractFile(path string, mode fs.FileMode, r io.Reader) error {
 	if mode == 0 {
-		mode = 0o644
+		mode = 0o600
 	}
+	// #nosec G304 -- path is validated against workspace/home containment by fromArchiveName
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode)
 	if err != nil {
 		return err

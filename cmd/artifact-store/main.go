@@ -240,7 +240,7 @@ func restoreWithBackend(ctx context.Context, cfg actionConfig, backend store.Bac
 	if err != nil {
 		return err
 	}
-	defer body.Close()
+	defer func() { _ = body.Close() }()
 
 	entries, err := cache.Unpack(ctx, cfg.Workspace, cfg.Compression, body)
 	if err != nil {
