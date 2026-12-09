@@ -365,7 +365,7 @@ func runChefKey() error {
 	if recipePath == "" {
 		return errors.New("recipe-path input (or CHEF_RECIPE_PATH env var) is required")
 	}
-	// #nosec G304 -- recipePath is explicitly provided by the workflow/sub-action
+	// #nosec G304,G703 -- recipePath is explicitly provided by the workflow/sub-action
 	recipeBytes, err := os.ReadFile(recipePath)
 	if err != nil {
 		return fmt.Errorf("read recipe %s: %w", recipePath, err)
