@@ -1,0 +1,65 @@
+name: 'Artifact Store Restore'
+description: 'Restore cached artifacts from object storage without registering a post-job save step.'
+inputs:
+  bucket:
+    description: 'Target S3 bucket name (or ARTIFACT_STORE_BUCKET env var).'
+    required: false
+  role-to-assume:
+    description: 'AWS IAM Role ARN to assume via GitHub OIDC (or ARTIFACT_STORE_ROLE_ARN env var).'
+    required: false
+  aws-region:
+    description: 'AWS region for STS and S3.'
+    required: false
+    default: 'us-east-1'
+  path:
+    description: 'Multi-line list of paths (used for metadata consistency).'
+    required: true
+  key:
+    description: 'Explicit primary cache key.'
+    required: true
+  restore-keys:
+    description: 'Multi-line ordered prefix fallbacks.'
+    required: false
+    default: ''
+  scope:
+    description: 'Key namespacing strategy: branch-fallback, branch, repo, or custom.'
+    required: false
+    default: 'branch-fallback'
+  key-prefix:
+    description: 'Custom object key prefix used when scope is custom.'
+    required: false
+    default: ''
+  key-version:
+    description: 'Version segment for easy cache busting.'
+    required: false
+    default: 'v1'
+  default-branch:
+    description: 'Fallback branch name when scope is branch-fallback.'
+    required: false
+    default: 'main'
+  compression:
+    description: 'Archive compression: zstd, gzip, or none.'
+    required: false
+    default: 'zstd'
+  lookup-only:
+    description: 'Check cache existence without downloading.'
+    required: false
+    default: 'false'
+  fail-on-cache-miss:
+    description: 'Fail the step if an exact cache entry is not found.'
+    required: false
+    default: 'false'
+  skip-on-no-auth:
+    description: 'Degrade gracefully to cache miss when OIDC credentials are unavailable.'
+    required: false
+    default: 'true'
+outputs:
+  cache-hit:
+    description: 'Boolean string indicating whether an exact match was found.'
+  cache-primary-key:
+    description: 'The primary key used for lookup.'
+  cache-matched-key:
+    description: 'The key or restore-key prefix that matched.'
+runs:
+  using: 'node24'
+  main: '../dist/restore.mjs'

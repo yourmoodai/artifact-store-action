@@ -1,0 +1,96 @@
+name: release
+on:
+  release:
+    types: [published]
+  push:
+    tags: ['v*.*.*']
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+concurrency:
+  group: release-${{ github.event.release.tag_name || github.ref_name }}
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name || github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ env.RELEASE_TAG }}
+          fetch-depth: 0
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version-file: go.mod
+      - name: verify semver tag and dist/VERSION alignment
+        run: |
+          if ! printf '%s\n' "$RELEASE_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "error: release tag must be semver (vX.Y.Z): ${RELEASE_TAG}" >&2
+            exit 1
+          fi
+          ver="$(node -e "import('./dist/version.mjs').then(m => console.log(m.VERSION))")"
+          norm_ver="v${ver#v}"
+          if [[ "$norm_ver" != "$RELEASE_TAG" ]]; then
+            echo "error: dist/version.mjs (${ver}) does not match release tag (${RELEASE_TAG})" >&2
+            exit 1
+          fi
+      - name: enforce trivy security gate before release
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          severity: CRITICAL,HIGH
+          ignore-unfixed: false
+          exit-code: '1'
+      - name: run tests
+        run: go test -race ./...
+      - name: build static binaries and checksums
+        run: |
+          mkdir -p build
+          for target in linux/amd64 linux/arm64 darwin/arm64 windows/amd64; do
+            os="${target%/*}"
+            arch="${target#*/}"
+            ext=""
+            [[ "$os" == "windows" ]] && ext=".exe"
+            out="build/artifact-store-${os}-${arch}${ext}"
+            GOOS="$os" GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$out" ./cmd/artifact-store
+          done
+          (cd build && sha256sum artifact-store-* > checksums.txt)
+      - name: attest build provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: 'build/artifact-store-*'
+      - name: upload release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" build/artifact-store-* build/checksums.txt --clobber
+          else
+            gh release create "$RELEASE_TAG" build/artifact-store-* build/checksums.txt \
+              --title "$RELEASE_TAG" \
+              --generate-notes
+          fi
+      - name: update floating major and minor tags
+        if: "!contains(env.RELEASE_TAG, '-')"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          major="${RELEASE_TAG%%.*}"
+          minor="${RELEASE_TAG%.*}"
+          sha="$(git rev-parse "${RELEASE_TAG}^{commit}")"
+          for tag in "$major" "$minor"; do
+            if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" >/dev/null 2>&1; then
+              gh api --method PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/${tag}" \
+                -f sha="$sha" -F force=true >/dev/null
+            else
+              gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+                -f ref="refs/tags/${tag}" -f sha="$sha" >/dev/null
+            fi
+            echo "updated floating tag ${tag} -> ${RELEASE_TAG} (${sha})"
+          done

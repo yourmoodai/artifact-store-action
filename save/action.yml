@@ -1,0 +1,42 @@
+name: 'Artifact Store Save'
+description: 'Explicitly save cached artifacts to object storage.'
+inputs:
+  bucket:
+    description: 'Target S3 bucket name (or ARTIFACT_STORE_BUCKET env var).'
+    required: false
+  role-to-assume:
+    description: 'AWS IAM Role ARN to assume via GitHub OIDC (or ARTIFACT_STORE_ROLE_ARN env var).'
+    required: false
+  aws-region:
+    description: 'AWS region for STS and S3.'
+    required: false
+    default: 'us-east-1'
+  path:
+    description: 'Multi-line list of files, directories, globs, and ! exclusions to save.'
+    required: true
+  key:
+    description: 'Explicit primary cache key.'
+    required: true
+  scope:
+    description: 'Key namespacing strategy: branch-fallback, branch, repo, or custom.'
+    required: false
+    default: 'branch-fallback'
+  key-prefix:
+    description: 'Custom object key prefix used when scope is custom.'
+    required: false
+    default: ''
+  key-version:
+    description: 'Version segment for easy cache busting.'
+    required: false
+    default: 'v1'
+  compression:
+    description: 'Archive compression: zstd, gzip, or none.'
+    required: false
+    default: 'zstd'
+  skip-on-no-auth:
+    description: 'Skip gracefully when OIDC credentials are unavailable.'
+    required: false
+    default: 'true'
+runs:
+  using: 'node24'
+  main: '../dist/save.mjs'
