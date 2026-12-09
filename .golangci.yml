@@ -14,6 +14,11 @@ linters:
     - revive
     - staticcheck
     - unused
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - gosec
   settings:
     gosec:
       excludes:

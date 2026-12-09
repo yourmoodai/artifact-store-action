@@ -6,7 +6,7 @@ require (
 	github.com/aws/aws-sdk-go-v2 v1.49.1
 	github.com/aws/aws-sdk-go-v2/config v1.33.28
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.9
-	github.com/aws/aws-sdk-go-v2/feature/s3/manager v1.23.36
+	github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager v0.6.4
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.117.2
 	github.com/aws/aws-sdk-go-v2/service/sts v1.55.1
 	github.com/aws/smithy-go v1.29.0
