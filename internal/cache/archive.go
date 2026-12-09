@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -362,7 +363,19 @@ func extractFile(path string, mode fs.FileMode, r io.Reader) error {
 func newCompressionWriter(compression string, w io.Writer) (io.Writer, func() error, error) {
 	switch strings.ToLower(strings.TrimSpace(compression)) {
 	case "", "zstd":
-		enc, err := zstd.NewWriter(w, zstd.WithEncoderLevel(zstd.SpeedDefault))
+		enc, err := zstd.NewWriter(w,
+			zstd.WithEncoderLevel(zstd.SpeedDefault),
+			zstd.WithEncoderConcurrency(runtime.NumCPU()),
+		)
+		if err != nil {
+			return nil, nil, err
+		}
+		return enc, enc.Close, nil
+	case "zstd-fast":
+		enc, err := zstd.NewWriter(w,
+			zstd.WithEncoderLevel(zstd.SpeedFastest),
+			zstd.WithEncoderConcurrency(runtime.NumCPU()),
+		)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -379,8 +392,8 @@ func newCompressionWriter(compression string, w io.Writer) (io.Writer, func() er
 
 func newCompressionReader(compression string, r io.Reader) (io.Reader, func() error, error) {
 	switch strings.ToLower(strings.TrimSpace(compression)) {
-	case "", "zstd":
-		dec, err := zstd.NewReader(r)
+	case "", "zstd", "zstd-fast":
+		dec, err := zstd.NewReader(r, zstd.WithDecoderConcurrency(runtime.NumCPU()))
 		if err != nil {
 			return nil, nil, err
 		}
