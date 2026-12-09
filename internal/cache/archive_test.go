@@ -10,7 +10,7 @@ import (
 )
 
 func TestPackUnpackRoundTripAndExclusions(t *testing.T) {
-	for _, comp := range []string{"zstd", "gzip", "none"} {
+	for _, comp := range []string{"zstd", "zstd-fast", "gzip", "none"} {
 		t.Run(comp, func(t *testing.T) {
 			src := t.TempDir()
 			dst := t.TempDir()

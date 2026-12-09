@@ -63,6 +63,18 @@ func SaveState(name, value string) error {
 	return appendFileCommand(os.Getenv("GITHUB_STATE"), name, value)
 }
 
+// SetEnv writes a key/value pair to GITHUB_ENV for subsequent steps.
+func SetEnv(name, value string) error {
+	return appendFileCommand(os.Getenv("GITHUB_ENV"), name, value)
+}
+
+// Mask registers a secret value so GitHub Actions redacts it from logs.
+func Mask(value string) {
+	if value != "" {
+		_, _ = fmt.Fprintf(os.Stdout, "::add-mask::%s\n", value)
+	}
+}
+
 // Notice emits a GitHub Actions workflow notice annotation.
 func Notice(msg string) {
 	_, _ = fmt.Fprintf(os.Stdout, "::notice::%s\n", msg)

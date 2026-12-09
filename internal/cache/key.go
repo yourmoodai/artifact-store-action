@@ -36,14 +36,14 @@ type LookupCandidate struct {
 // ArchiveExtension returns the archive extension for the configured compression.
 func ArchiveExtension(compression string) (string, error) {
 	switch strings.ToLower(strings.TrimSpace(compression)) {
-	case "", "zstd":
+	case "", "zstd", "zstd-fast":
 		return "tar.zst", nil
 	case "gzip", "gz":
 		return "tar.gz", nil
 	case "none", "tar":
 		return "tar", nil
 	default:
-		return "", fmt.Errorf("unsupported compression %q (expected zstd, gzip, or none)", compression)
+		return "", fmt.Errorf("unsupported compression %q (expected zstd, zstd-fast, gzip, or none)", compression)
 	}
 }
 

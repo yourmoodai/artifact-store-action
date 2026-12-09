@@ -1,0 +1,175 @@
+name: 'Artifact Store Cargo Chef'
+description: '10x faster Rust CI builds via cargo-chef dependency caching in S3 + optional S3-backed sccache sharing the same OIDC session.'
+inputs:
+  bucket:
+    description: 'Target S3 bucket name (or ARTIFACT_STORE_BUCKET env var).'
+    required: false
+  role-to-assume:
+    description: 'AWS IAM Role ARN to assume via GitHub OIDC (or ARTIFACT_STORE_ROLE_ARN env var).'
+    required: false
+  aws-region:
+    description: 'AWS region for STS and S3.'
+    required: false
+    default: 'us-east-1'
+  profile:
+    description: 'Cargo build profile (release, dev, or custom profile name).'
+    required: false
+    default: 'release'
+  features:
+    description: 'Comma-separated Cargo features to pass to cargo chef cook.'
+    required: false
+    default: ''
+  all-features:
+    description: 'Pass --all-features to cargo chef cook.'
+    required: false
+    default: 'false'
+  target:
+    description: 'Optional Rust target triple (e.g. x86_64-unknown-linux-gnu).'
+    required: false
+    default: ''
+  cook-args:
+    description: 'Additional arguments passed to cargo chef cook.'
+    required: false
+    default: ''
+  enable-sccache:
+    description: 'Enable sccache backed by the same S3 bucket and OIDC credentials for per-crate + C/C++ caching.'
+    required: false
+    default: 'true'
+  scope:
+    description: 'Key namespacing strategy (branch-fallback, branch, repo, custom).'
+    required: false
+    default: 'branch-fallback'
+  key-version:
+    description: 'Cache-busting version segment.'
+    required: false
+    default: 'v1'
+  read-only:
+    description: 'Restore only; skip saving newly cooked dependencies to S3.'
+    required: false
+    default: 'false'
+  skip-on-no-auth:
+    description: 'Degrade gracefully when OIDC credentials are unavailable (e.g. fork PRs).'
+    required: false
+    default: 'true'
+outputs:
+  cache-hit:
+    description: 'Whether the exact cargo-chef dependency cache was restored from S3.'
+    value: ${{ steps.restore.outputs.cache-hit }}
+  cache-key:
+    description: 'The deterministic cargo-chef key computed from recipe.json.'
+    value: ${{ steps.chef_key.outputs.key }}
+runs:
+  using: composite
+  steps:
+    - name: install cargo-chef and sccache
+      uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2
+      with:
+        tool: ${{ inputs.enable-sccache == 'true' && 'cargo-chef,sccache' || 'cargo-chef' }}
+
+    - name: prepare cargo-chef recipe
+      shell: bash
+      run: cargo chef prepare --recipe-path "$RUNNER_TEMP/recipe.json"
+
+    - name: compute deterministic cargo-chef key
+      id: chef_key
+      shell: bash
+      env:
+        CHEF_RECIPE_PATH: ${{ runner.temp }}/recipe.json
+        INPUT_PROFILE: ${{ inputs.profile }}
+        INPUT_FEATURES: ${{ inputs.features }}
+        INPUT_ALL_FEATURES: ${{ inputs.all-features }}
+        INPUT_TARGET: ${{ inputs.target }}
+        INPUT_COOK_ARGS: ${{ inputs.cook-args }}
+      run: |
+        RUSTC_VERSION_VERBOSE="$(rustc -vV)"
+        export RUSTC_VERSION_VERBOSE
+        node "${{ github.action_path }}/../dist/chef-key.mjs"
+
+    - name: export oidc credentials for sccache
+      id: oidc
+      if: inputs.enable-sccache == 'true'
+      shell: bash
+      env:
+        INPUT_BUCKET: ${{ inputs.bucket }}
+        INPUT_ROLE_TO_ASSUME: ${{ inputs.role-to-assume }}
+        INPUT_AWS_REGION: ${{ inputs.aws-region }}
+        INPUT_SKIP_ON_NO_AUTH: ${{ inputs.skip-on-no-auth }}
+      run: node "${{ github.action_path }}/../dist/export-oidc.mjs"
+
+    - name: configure sccache s3 backend
+      if: inputs.enable-sccache == 'true' && steps.oidc.outputs.authenticated == 'true'
+      shell: bash
+      env:
+        S3_BUCKET: ${{ inputs.bucket || env.ARTIFACT_STORE_BUCKET }}
+        S3_REGION: ${{ inputs.aws-region }}
+      run: |
+        repo_name="${GITHUB_REPOSITORY##*/}"
+        {
+          echo "RUSTC_WRAPPER=sccache"
+          echo "SCCACHE_BUCKET=${S3_BUCKET}"
+          echo "SCCACHE_REGION=${S3_REGION}"
+          echo "SCCACHE_KEY_PREFIX=${repo_name}/sccache/${RUNNER_OS}-${RUNNER_ARCH}"
+        } >> "$GITHUB_ENV"
+
+    - name: restore cooked dependencies from s3
+      id: restore
+      shell: bash
+      env:
+        INPUT_BUCKET: ${{ inputs.bucket }}
+        INPUT_ROLE_TO_ASSUME: ${{ inputs.role-to-assume }}
+        INPUT_AWS_REGION: ${{ inputs.aws-region }}
+        INPUT_KEY: ${{ steps.chef_key.outputs.key }}
+        INPUT_SCOPE: ${{ inputs.scope }}
+        INPUT_KEY_VERSION: ${{ inputs.key-version }}
+        INPUT_COMPRESSION: zstd-fast
+        INPUT_SKIP_ON_NO_AUTH: ${{ inputs.skip-on-no-auth }}
+        INPUT_PATH: |
+          target
+      run: node "${{ github.action_path }}/../dist/restore.mjs"
+
+    - name: cook third-party dependencies on cache miss
+      if: steps.restore.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        CHEF_PROFILE: ${{ inputs.profile }}
+        CHEF_FEATURES: ${{ inputs.features }}
+        CHEF_ALL_FEATURES: ${{ inputs.all-features }}
+        CHEF_TARGET: ${{ inputs.target }}
+        CHEF_COOK_ARGS: ${{ inputs.cook-args }}
+      run: |
+        args=(chef cook --locked --recipe-path "$RUNNER_TEMP/recipe.json")
+        if [[ "$CHEF_PROFILE" == "release" ]]; then
+          args+=(--release)
+        elif [[ "$CHEF_PROFILE" != "dev" && -n "$CHEF_PROFILE" ]]; then
+          args+=(--profile "$CHEF_PROFILE")
+        fi
+        if [[ "$CHEF_ALL_FEATURES" == "true" ]]; then
+          args+=(--all-features)
+        elif [[ -n "$CHEF_FEATURES" ]]; then
+          args+=(--features "$CHEF_FEATURES")
+        fi
+        if [[ -n "$CHEF_TARGET" ]]; then
+          args+=(--target "$CHEF_TARGET")
+        fi
+        if [[ -n "$CHEF_COOK_ARGS" ]]; then
+          # shellcheck disable=SC2206
+          extra=($CHEF_COOK_ARGS)
+          args+=("${extra[@]}")
+        fi
+        cargo "${args[@]}"
+
+    - name: save clean cooked dependencies to s3
+      if: steps.restore.outputs.cache-hit != 'true' && inputs.read-only != 'true'
+      shell: bash
+      env:
+        INPUT_BUCKET: ${{ inputs.bucket }}
+        INPUT_ROLE_TO_ASSUME: ${{ inputs.role-to-assume }}
+        INPUT_AWS_REGION: ${{ inputs.aws-region }}
+        INPUT_KEY: ${{ steps.chef_key.outputs.key }}
+        INPUT_SCOPE: ${{ inputs.scope }}
+        INPUT_KEY_VERSION: ${{ inputs.key-version }}
+        INPUT_COMPRESSION: zstd-fast
+        INPUT_SKIP_ON_NO_AUTH: ${{ inputs.skip-on-no-auth }}
+        INPUT_PATH: |
+          target
+      run: node "${{ github.action_path }}/../dist/save.mjs"

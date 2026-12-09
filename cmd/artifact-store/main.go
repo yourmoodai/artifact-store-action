@@ -17,7 +17,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: artifact-store <restore|save>")
+		fmt.Fprintln(os.Stderr, "usage: artifact-store <restore|save|chef-key|export-oidc>")
 		os.Exit(2)
 	}
 
@@ -28,8 +28,12 @@ func main() {
 		err = runRestore(ctx)
 	case "save":
 		err = runSave(ctx)
+	case "chef-key":
+		err = runChefKey()
+	case "export-oidc":
+		err = runExportOIDC(ctx)
 	default:
-		err = fmt.Errorf("unknown subcommand %q (expected restore or save)", os.Args[1])
+		err = fmt.Errorf("unknown subcommand %q (expected restore, save, chef-key, or export-oidc)", os.Args[1])
 	}
 
 	if err != nil {
@@ -350,5 +354,81 @@ func saveWithBackend(ctx context.Context, cfg actionConfig, backend store.Backen
 
 	fmt.Printf("artifact-store: saved %d entries to %s in %s\n",
 		archived, objKey, time.Since(start).Round(time.Millisecond))
+	return nil
+}
+
+func runChefKey() error {
+	recipePath := gha.Input("recipe-path")
+	if recipePath == "" {
+		recipePath = os.Getenv("CHEF_RECIPE_PATH")
+	}
+	if recipePath == "" {
+		return errors.New("recipe-path input (or CHEF_RECIPE_PATH env var) is required")
+	}
+	// #nosec G304,G703 -- recipePath is explicitly provided by the workflow/sub-action
+	recipeBytes, err := os.ReadFile(recipePath)
+	if err != nil {
+		return fmt.Errorf("read recipe %s: %w", recipePath, err)
+	}
+
+	key := cache.ComputeChefKey(cache.ChefKeyInput{
+		OS:           os.Getenv("RUNNER_OS"),
+		Arch:         os.Getenv("RUNNER_ARCH"),
+		Target:       gha.Input("target"),
+		Profile:      gha.Input("profile"),
+		Features:     gha.Input("features"),
+		AllFeatures:  gha.InputBool("all-features", false),
+		RustcVersion: os.Getenv("RUSTC_VERSION_VERBOSE"),
+		Rustflags:    os.Getenv("RUSTFLAGS"),
+		CookArgs:     gha.Input("cook-args"),
+		RecipeJSON:   recipeBytes,
+	})
+	if err := gha.SetOutput("key", key); err != nil {
+		return err
+	}
+	fmt.Printf("artifact-store: computed cargo-chef key %s\n", key)
+	return nil
+}
+
+func runExportOIDC(ctx context.Context) error {
+	cfg := loadConfig()
+	awsCfg, err := auth.LoadAWSConfig(ctx, auth.Options{
+		Region:      cfg.Region,
+		RoleARN:     cfg.RoleARN,
+		SessionName: "artifact-store-sccache-" + cfg.RunID,
+	})
+	if err != nil {
+		if errors.Is(err, auth.ErrNoAuth) && cfg.SkipOnNoAuth {
+			gha.Notice("artifact-store: oidc credentials unavailable; skipping sccache credential export")
+			_ = gha.SetOutput("authenticated", "false")
+			return nil
+		}
+		return err
+	}
+
+	creds, err := awsCfg.Credentials.Retrieve(ctx)
+	if err != nil {
+		return fmt.Errorf("retrieve aws credentials: %w", err)
+	}
+
+	gha.Mask(creds.AccessKeyID)
+	gha.Mask(creds.SecretAccessKey)
+	gha.Mask(creds.SessionToken)
+
+	if err := gha.SetEnv("AWS_ACCESS_KEY_ID", creds.AccessKeyID); err != nil {
+		return err
+	}
+	if err := gha.SetEnv("AWS_SECRET_ACCESS_KEY", creds.SecretAccessKey); err != nil {
+		return err
+	}
+	if creds.SessionToken != "" {
+		if err := gha.SetEnv("AWS_SESSION_TOKEN", creds.SessionToken); err != nil {
+			return err
+		}
+	}
+	if err := gha.SetEnv("AWS_REGION", cfg.Region); err != nil {
+		return err
+	}
+	_ = gha.SetOutput("authenticated", "true")
 	return nil
 }
