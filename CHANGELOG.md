@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.0](https://github.com/yourmoodai/artifact-store-action/compare/v2.0.0...v2.1.0) (2026-12-10)
+
+
+### Features
+
+* own the encrypted cache infrastructure ([590bc49](https://github.com/yourmoodai/artifact-store-action/commit/590bc49a5bb0afa63d04d61357cb68add2156fce))
+
 ## [2.0.0](https://github.com/yourmoodai/artifact-store-action/compare/v1.1.0...v2.0.0) (2026-12-10)
 
 
