@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.0.0](https://github.com/yourmoodai/artifact-store-action/compare/v1.1.0...v2.0.0) (2026-12-10)
+
+
+### ⚠ BREAKING CHANGES
+
+* replace the root action with the restore and save actions. Run save after a successful build when restore reports a miss.
+
+### Features
+
+* use explicit cache restore and save ([#14](https://github.com/yourmoodai/artifact-store-action/issues/14)) ([06ea7c7](https://github.com/yourmoodai/artifact-store-action/commit/06ea7c79872beb007e3807649c4512dcb43c330c))
+
+
+### Bug Fixes
+
+* recognize cache misses with scoped listing ([371e672](https://github.com/yourmoodai/artifact-store-action/commit/371e6728205a79967c7301b966bbb47743267480))
+
 ## [1.1.0](https://github.com/yourmoodai/artifact-store-action/compare/v1.0.0...v1.1.0) (2026-12-09)
 
 
