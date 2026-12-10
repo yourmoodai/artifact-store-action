@@ -62,12 +62,46 @@ resource "aws_s3_bucket_versioning" "artifact_store" {
   }
 }
 
+resource "aws_kms_key" "artifact_store" {
+  description             = "S3 cache encryption for ${var.bucket_name}"
+  enable_key_rotation     = true
+  deletion_window_in_days = 30
+  tags                    = { Name = var.bucket_name }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+data "aws_partition" "current" {}
+
+data "aws_iam_policy_document" "cache_key_access" {
+  statement {
+    sid       = "UseCacheKeyThroughS3"
+    actions   = ["kms:GenerateDataKey", "kms:Decrypt"]
+    resources = [aws_kms_key.artifact_store.arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["s3.${var.aws_region}.${data.aws_partition.current.dns_suffix}"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "kms:EncryptionContext:aws:s3:arn"
+      values   = [aws_s3_bucket.artifact_store.arn]
+    }
+  }
+}
+
 resource "aws_s3_bucket_server_side_encryption_configuration" "artifact_store" {
   bucket = aws_s3_bucket.artifact_store.id
 
   rule {
+    bucket_key_enabled = true
     apply_server_side_encryption_by_default {
-      sse_algorithm = "AES256"
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.artifact_store.arn
     }
   }
 }
@@ -128,7 +162,8 @@ resource "aws_iam_role" "org_artifact_store" {
 }
 
 data "aws_iam_policy_document" "org_s3_access" {
-  count = local.use_per_repo_roles ? 0 : 1
+  source_policy_documents = [data.aws_iam_policy_document.cache_key_access.json]
+  count                   = local.use_per_repo_roles ? 0 : 1
 
   statement {
     sid       = "ListArtifactBucket"
@@ -205,7 +240,8 @@ resource "aws_iam_role" "repo_artifact_store" {
 }
 
 data "aws_iam_policy_document" "repo_s3_access" {
-  for_each = local.repo_subjects
+  source_policy_documents = [data.aws_iam_policy_document.cache_key_access.json]
+  for_each                = local.repo_subjects
 
   statement {
     sid       = "ListRepoPrefix"

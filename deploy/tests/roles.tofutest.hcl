@@ -96,3 +96,15 @@ run "reject_reserved_bucket" {
   variables { bucket_name = "cache--table-s3" }
   expect_failures = [var.bucket_name]
 }
+
+run "cache_encryption" {
+  command = plan
+  assert {
+    condition = (
+      aws_kms_key.artifact_store.enable_key_rotation &&
+      one(aws_s3_bucket_server_side_encryption_configuration.artifact_store.rule).bucket_key_enabled &&
+      one(one(aws_s3_bucket_server_side_encryption_configuration.artifact_store.rule).apply_server_side_encryption_by_default).sse_algorithm == "aws:kms"
+    )
+    error_message = "Cache writes must use SSE-KMS with bucket keys and automatic key rotation."
+  }
+}

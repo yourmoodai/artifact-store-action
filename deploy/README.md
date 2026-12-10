@@ -2,7 +2,7 @@
 
 This directory contains a generic, parameterized OpenTofu module that provisions:
 
-- An encrypted, private S3 bucket for GitHub Actions artifact caching (`SSE-S3`, Block Public Access, versioning disabled).
+- An encrypted, private S3 bucket for GitHub Actions artifact caching (a dedicated, automatically rotated KMS key and S3 Bucket Keys, Block Public Access, versioning disabled).
 - A lifecycle rule expiring cached objects after `expiration_days` (default `30` days) and aborting incomplete multipart uploads after `1` day.
 - GitHub OIDC IAM role(s) trusting `token.actions.githubusercontent.com` with least-privilege S3 access (`GetObject`, `PutObject`, `AbortMultipartUpload`, `ListBucket`).
 
@@ -57,5 +57,7 @@ Set the GitHub Actions variable `ARTIFACT_STORE_BUCKET` to the `bucket_name`
 output. With an empty repository set, use `org_role_arn` for the organization
 variable `ARTIFACT_STORE_ROLE_ARN`. With isolated roles, set that variable on
 each repository using its entry in `repo_role_arns`.
+
+Repositories use the cache key through S3 with this bucket’s encryption context. New objects inherit SSE-KMS. Existing objects retain their encryption until copied or expired.
 
 Set `ARTIFACT_STORE_REGION` to the AWS region of the bucket. The infrastructure module originated in [Savior](https://github.com/yourmoodai/savior/tree/4ef5ac0d027363c77628b2d9ee070a27dad15aab/deploy) and retains its [AGPL-3.0-or-later license](LICENSE).

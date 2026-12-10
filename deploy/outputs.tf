@@ -17,3 +17,8 @@ output "repo_role_arns" {
   description = "Map of repository name to OIDC IAM role ARN (when repositories list is non-empty)."
   value       = { for k, role in aws_iam_role.repo_artifact_store : k => role.arn }
 }
+
+output "kms_key_arn" {
+  description = "Customer-managed key used by S3 for this cache."
+  value       = aws_kms_key.artifact_store.arn
+}
