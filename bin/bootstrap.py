@@ -12,7 +12,7 @@ import sys
 import tempfile
 from urllib.request import urlopen
 
-VERSION = "1.1.0"  # x-release-please-version
+VERSION = "2.0.0"  # x-release-please-version
 TARGETS = {("linux", "amd64"), ("linux", "arm64"), ("darwin", "arm64"), ("windows", "amd64")}
 
 
