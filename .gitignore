@@ -1,4 +1,6 @@
-/bin/
+/bin/*
+!/bin/*.py
 /build/
 *.exe
 .DS_Store
+__pycache__/

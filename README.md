@@ -2,9 +2,9 @@
 
 Fast, cross-platform GitHub Actions artifact caching written in Go and backed by AWS S3 via keyless GitHub OIDC (`AssumeRoleWithWebIdentity`).
 
-Designed as a drop-in replacement for `actions/cache`, `actions/cache/restore`, and `actions/cache/save` across **Linux, macOS, and Windows**, with customizable cache key strategies, `zstd` streaming compression, and graceful degradation on fork PRs.
+Use the `restore` action before the build and the `save` action after it succeeds. Both run the Go client through Python on Linux, macOS and Windows. Pin both actions to the same full commit. Workflows upgrading from the v1 root action must add the explicit save step.
 
-## Quick Start
+## Cache a build directory
 
 ```yaml
 permissions:
@@ -12,31 +12,18 @@ permissions:
   id-token: write
 
 steps:
-  - uses: yourmoodai/artifact-store-action@<pinned-sha> # v1.0.0
-    with:
-      bucket: ${{ vars.ARTIFACT_STORE_BUCKET }}
-      role-to-assume: ${{ vars.ARTIFACT_STORE_ROLE_ARN }}
-      path: |
-        .cache/models
-        ~/.cargo/registry
-      key: ${{ runner.os }}-build-${{ hashFiles('Cargo.lock') }}
-      restore-keys: |
-        ${{ runner.os }}-build-
-```
-
-## Split Restore / Save Mode
-
-```yaml
   - id: restore
-    uses: yourmoodai/artifact-store-action/restore@<pinned-sha> # v1.0.0
+    uses: yourmoodai/artifact-store-action/restore@<pinned-sha>
     with:
       bucket: ${{ vars.ARTIFACT_STORE_BUCKET }}
       role-to-assume: ${{ vars.ARTIFACT_STORE_ROLE_ARN }}
       path: .cache/models
       key: models-v1-${{ runner.os }}-${{ hashFiles('models/catalog.json') }}
 
-  - if: steps.restore.outputs.cache-hit != 'true'
-    uses: yourmoodai/artifact-store-action/save@<pinned-sha> # v1.0.0
+  - run: make models
+
+  - if: success() && steps.restore.outputs.cache-hit != 'true'
+    uses: yourmoodai/artifact-store-action/save@<pinned-sha>
     with:
       bucket: ${{ vars.ARTIFACT_STORE_BUCKET }}
       role-to-assume: ${{ vars.ARTIFACT_STORE_ROLE_ARN }}

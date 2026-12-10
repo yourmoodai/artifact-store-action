@@ -26,16 +26,16 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - name: verify semver tag and dist/VERSION alignment
+      - name: verify semver tag and bootstrap version alignment
         run: |
           if ! printf '%s\n' "$RELEASE_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
             echo "error: release tag must be semver (vX.Y.Z): ${RELEASE_TAG}" >&2
             exit 1
           fi
-          ver="$(node -e "import('./dist/version.mjs').then(m => console.log(m.VERSION))")"
+          ver="$(python3 -I bin/bootstrap.py version)"
           norm_ver="v${ver#v}"
           if [[ "$norm_ver" != "$RELEASE_TAG" ]]; then
-            echo "error: dist/version.mjs (${ver}) does not match release tag (${RELEASE_TAG})" >&2
+            echo "error: bin/bootstrap.py (${ver}) does not match release tag (${RELEASE_TAG})" >&2
             exit 1
           fi
       - name: enforce trivy security gate before release

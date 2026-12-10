@@ -11,7 +11,7 @@
       "extra-files": [
         {
           "type": "generic",
-          "path": "dist/version.mjs"
+          "path": "bin/bootstrap.py"
         }
       ]
     }
