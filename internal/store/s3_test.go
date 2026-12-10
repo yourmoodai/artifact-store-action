@@ -36,11 +36,13 @@ func TestHeadWithPrefixScopedListing(t *testing.T) {
 				}
 				w.WriteHeader(test.listStatus)
 				if test.listStatus == 200 {
-					fmt.Fprint(w, "<ListBucketResult>")
+					entry := ""
 					if test.listedKey != "" {
-						fmt.Fprintf(w, "<Contents><Key>%s</Key></Contents>", test.listedKey)
+						entry = fmt.Sprintf("<Contents><Key>%s</Key></Contents>", test.listedKey)
 					}
-					fmt.Fprint(w, "</ListBucketResult>")
+					if _, err := fmt.Fprintf(w, "<ListBucketResult>%s</ListBucketResult>", entry); err != nil {
+						t.Error(err)
+					}
 				}
 			}))
 			defer server.Close()
