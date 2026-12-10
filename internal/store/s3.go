@@ -43,6 +43,19 @@ func (b *S3Backend) Head(ctx context.Context, key string) (bool, error) {
 		if isNotFound(err) {
 			return false, nil
 		}
+		var response *awshttp.ResponseError
+		if errors.As(err, &response) && response.HTTPStatusCode() == http.StatusForbidden {
+			// Roles restricted by s3:prefix cannot distinguish a missing key using HEAD.
+			page, listErr := b.client.ListObjectsV2(ctx, &s3.ListObjectsV2Input{
+				Bucket: aws.String(b.bucket), Prefix: aws.String(key), MaxKeys: aws.Int32(1),
+			})
+			if listErr != nil {
+				return false, fmt.Errorf("s3 list exact key %s: %w", key, listErr)
+			}
+			if len(page.Contents) == 0 || aws.ToString(page.Contents[0].Key) != key {
+				return false, nil
+			}
+		}
 		return false, fmt.Errorf("s3 head %s: %w", key, err)
 	}
 	return true, nil
