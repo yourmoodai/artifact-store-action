@@ -38,5 +38,19 @@ inputs:
     required: false
     default: 'true'
 runs:
-  using: 'node24'
-  main: '../dist/save.mjs'
+  using: composite
+  steps:
+    - id: client
+      shell: bash
+      env:
+        INPUT_BUCKET: ${{ inputs.bucket }}
+        INPUT_ROLE_TO_ASSUME: ${{ inputs.role-to-assume }}
+        INPUT_AWS_REGION: ${{ inputs.aws-region }}
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_KEY: ${{ inputs.key }}
+        INPUT_SCOPE: ${{ inputs.scope }}
+        INPUT_KEY_PREFIX: ${{ inputs.key-prefix }}
+        INPUT_KEY_VERSION: ${{ inputs.key-version }}
+        INPUT_COMPRESSION: ${{ inputs.compression }}
+        INPUT_SKIP_ON_NO_AUTH: ${{ inputs.skip-on-no-auth }}
+      run: python3 -I "$GITHUB_ACTION_PATH/../bin/bootstrap.py" save

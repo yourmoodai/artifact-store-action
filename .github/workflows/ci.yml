@@ -11,24 +11,50 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
+  go:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: yourmoodai/.github/.github/workflows/pr.yml@a450624ba690c3f51252626661c8438a396bc4e8
+    with:
+      revision: ${{ github.sha }}
+      suite: unit
+
   test:
+    if: always()
+    needs: go
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: needs.go.result != 'success'
+        run: exit 1
+      - uses: yourmoodai/.github/actions/checkout@a450624ba690c3f51252626661c8438a396bc4e8
         with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+          revision: ${{ github.sha }}
+      - run: python3 -m unittest discover -s tests
+      - name: Build the cache client under test
+        run: go build -o "$RUNNER_TEMP/artifact-store" ./cmd/artifact-store
+      - id: restore
+        uses: ./restore
+        env:
+          ARTIFACT_STORE_BIN: ${{ runner.temp }}/artifact-store
         with:
-          go-version-file: go.mod
-      - run: go test -race -v ./...
-      - run: node --check dist/bootstrap.mjs dist/restore.mjs dist/save.mjs dist/chef-key.mjs dist/export-oidc.mjs dist/version.mjs
-      - run: node --test dist/bootstrap.test.mjs
-      - name: verify cross-compilation
-        run: |
-          for target in linux/amd64 linux/arm64 darwin/arm64 windows/amd64; do
-            GOOS="${target%/*}" GOARCH="${target#*/}" CGO_ENABLED=0 go build -trimpath -o /dev/null ./cmd/artifact-store
-          done
+          bucket: fixture
+          key: split-smoke
+          path: go.mod
+      - name: Check restore outputs
+        env:
+          HIT: ${{ steps.restore.outputs.cache-hit }}
+          KEY: ${{ steps.restore.outputs.cache-primary-key }}
+        run: test "$HIT/$KEY" = 'false/split-smoke'
+      - uses: ./save
+        if: success() && steps.restore.outputs.cache-hit != 'true'
+        env:
+          ARTIFACT_STORE_BIN: ${{ runner.temp }}/artifact-store
+        with:
+          bucket: fixture
+          key: ${{ steps.restore.outputs.cache-primary-key }}
+          path: go.mod
 
   lint:
     runs-on: ubuntu-24.04

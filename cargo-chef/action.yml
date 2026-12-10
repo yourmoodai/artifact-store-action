@@ -83,7 +83,7 @@ runs:
       run: |
         RUSTC_VERSION_VERBOSE="$(rustc -vV)"
         export RUSTC_VERSION_VERBOSE
-        node "${{ github.action_path }}/../dist/chef-key.mjs"
+        python3 -I "$GITHUB_ACTION_PATH/../bin/bootstrap.py" chef-key
 
     - name: export oidc credentials for sccache
       id: oidc
@@ -94,7 +94,7 @@ runs:
         INPUT_ROLE_TO_ASSUME: ${{ inputs.role-to-assume }}
         INPUT_AWS_REGION: ${{ inputs.aws-region }}
         INPUT_SKIP_ON_NO_AUTH: ${{ inputs.skip-on-no-auth }}
-      run: node "${{ github.action_path }}/../dist/export-oidc.mjs"
+      run: python3 -I "$GITHUB_ACTION_PATH/../bin/bootstrap.py" export-oidc
 
     - name: configure sccache s3 backend
       if: inputs.enable-sccache == 'true' && steps.oidc.outputs.authenticated == 'true'
@@ -125,7 +125,7 @@ runs:
         INPUT_SKIP_ON_NO_AUTH: ${{ inputs.skip-on-no-auth }}
         INPUT_PATH: |
           target
-      run: node "${{ github.action_path }}/../dist/restore.mjs"
+      run: python3 -I "$GITHUB_ACTION_PATH/../bin/bootstrap.py" restore
 
     - name: cook third-party dependencies on cache miss
       if: steps.restore.outputs.cache-hit != 'true'
@@ -172,4 +172,4 @@ runs:
         INPUT_SKIP_ON_NO_AUTH: ${{ inputs.skip-on-no-auth }}
         INPUT_PATH: |
           target
-      run: node "${{ github.action_path }}/../dist/save.mjs"
+      run: python3 -I "$GITHUB_ACTION_PATH/../bin/bootstrap.py" save
