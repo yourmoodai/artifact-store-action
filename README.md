@@ -40,6 +40,10 @@ steps:
 | `repo` | Shared repository namespace (`<repo>/<ver>/shared/...`) | Shared repository namespace |
 | `custom` | Raw `key-prefix` | Raw `key-prefix` |
 
+## Cache infrastructure
+
+Provision a private bucket and repository-scoped GitHub OIDC roles with the [OpenTofu module](deploy/README.md).
+
 ## License
 
-Apache-2.0
+The cache client and actions use Apache-2.0. The infrastructure module in `deploy/` uses AGPL-3.0-or-later.
